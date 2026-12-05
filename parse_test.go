@@ -2076,3 +2076,42 @@ func TestParseRRSIGAlgNames(t *testing.T) {
 		}
 	}
 }
+
+func TestUnquotedCharacterStringEscape(t *testing.T) {
+	// A <character-string> read off the wire is only escaped for the
+	// characters that are special inside double quotes, so a space, a
+	// semicolon or a brace reaches the fields that are printed without
+	// quotes verbatim.
+	for _, rr := range []RR{
+		&CAA{
+			Hdr:   RR_Header{Name: "example.net.", Rrtype: TypeCAA, Class: ClassINET, Ttl: 3600},
+			Tag:   "issue (;",
+			Value: "ca.example.net",
+		},
+		&X25{
+			Hdr:         RR_Header{Name: "example.net.", Rrtype: TypeX25, Class: ClassINET, Ttl: 3600},
+			PSDNAddress: "311061700956 (;",
+		},
+	} {
+		s := rr.String()
+		rr2, err := NewRR(s)
+		if err != nil {
+			t.Errorf("failed to parse `%s': %v", s, err)
+			continue
+		}
+		if rr2.String() != s {
+			t.Errorf("`%s' should be equal to\n`%s'", rr2.String(), s)
+		}
+	}
+
+	// GPOS is parsed back as a number only, so check the escaping itself.
+	gpos := &GPOS{
+		Hdr:       RR_Header{Name: "example.net.", Rrtype: TypeGPOS, Class: ClassINET, Ttl: 3600},
+		Longitude: "-32.6882 1",
+		Latitude:  "116.8652",
+		Altitude:  "10.0",
+	}
+	if o := "example.net.\t3600\tIN\tGPOS\t-32.6882\\ 1 116.8652 10.0"; gpos.String() != o {
+		t.Errorf("`%s' should be equal to\n`%s'", gpos.String(), o)
+	}
+}

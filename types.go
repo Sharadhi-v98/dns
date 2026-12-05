@@ -438,7 +438,7 @@ type X25 struct {
 }
 
 func (rr *X25) String() string {
-	return rr.Hdr.String() + rr.PSDNAddress
+	return rr.Hdr.String() + sprintTxtUnquoted(rr.PSDNAddress)
 }
 
 // ISDN RR. See RFC 1183, Section 3.2.
@@ -589,6 +589,44 @@ func sprintTxtOctet(s string) string {
 		i += n
 	}
 	dst.WriteByte('"')
+	return dst.String()
+}
+
+// isUnquotedTxtSpecial reports whether b needs escaping when a
+// <character-string> is written without the surrounding double quotes. These
+// are the characters the zone file lexer acts upon while it is not inside
+// quotes, so leaving them bare ends the field, or the record, early.
+func isUnquotedTxtSpecial(b byte) bool {
+	switch b {
+	case ' ', '"', '(', ')', ';', '\\':
+		return true
+	}
+	return false
+}
+
+// sprintTxtUnquoted is sprintTxtOctet for the <character-string> fields that
+// are written without the surrounding double quotes. Escape sequences already
+// present in s are preserved.
+func sprintTxtUnquoted(s string) string {
+	var dst strings.Builder
+	dst.Grow(len(s))
+	for i := 0; i < len(s); {
+		b, n := nextByte(s, i)
+		if n == 0 {
+			break // dangling back slash
+		}
+
+		switch {
+		case isUnquotedTxtSpecial(b):
+			dst.WriteByte('\\')
+			dst.WriteByte(b)
+		case b < ' ' || b > '~': // unprintable, use \DDD
+			dst.WriteString(escapeByte(b))
+		default:
+			dst.WriteByte(b)
+		}
+		i += n
+	}
 	return dst.String()
 }
 
@@ -833,7 +871,8 @@ type GPOS struct {
 }
 
 func (rr *GPOS) String() string {
-	return rr.Hdr.String() + rr.Longitude + " " + rr.Latitude + " " + rr.Altitude
+	return rr.Hdr.String() + sprintTxtUnquoted(rr.Longitude) + " " +
+		sprintTxtUnquoted(rr.Latitude) + " " + sprintTxtUnquoted(rr.Altitude)
 }
 
 // LOC RR. See RFC 1876.
@@ -1441,7 +1480,8 @@ type CAA struct {
 
 // rr.Value Is the character-string encoding of the value field as specified in RFC 1035, Section 5.1.
 func (rr *CAA) String() string {
-	return rr.Hdr.String() + strconv.Itoa(int(rr.Flag)) + " " + rr.Tag + " " + sprintTxtOctet(rr.Value)
+	return rr.Hdr.String() + strconv.Itoa(int(rr.Flag)) + " " +
+		sprintTxtUnquoted(rr.Tag) + " " + sprintTxtOctet(rr.Value)
 }
 
 // UID RR. Deprecated, IANA-Reserved.
