@@ -46,6 +46,12 @@ func HashName(label string, ha uint8, iter uint16, salt string) string {
 // Cover returns true if a name is covered by the NSEC3 record.
 func (rr *NSEC3) Cover(name string) bool {
 	nameHash := HashName(name, rr.Hash, rr.Iterations, rr.Salt)
+	if nameHash == "" {
+		// HashName could not hash the name, so there is nothing to compare the
+		// record against. RFC 5155, Section 8.1 also tells a validator to ignore
+		// an NSEC3 whose hash algorithm it does not support.
+		return false
+	}
 	owner := strings.ToUpper(rr.Hdr.Name)
 	labelIndices := Split(owner)
 	if len(labelIndices) < 2 {
@@ -57,7 +63,9 @@ func (rr *NSEC3) Cover(name string) bool {
 		return false
 	}
 
-	nextHash := rr.NextDomain
+	// NextDomain is kept as it was parsed, the hashes it is compared against
+	// are upper case.
+	nextHash := strings.ToUpper(rr.NextDomain)
 
 	// if empty interval found, try cover wildcard hashes so nameHash shouldn't match with ownerHash
 	if ownerHash == nextHash && nameHash != ownerHash { // empty interval
@@ -78,6 +86,10 @@ func (rr *NSEC3) Cover(name string) bool {
 // Match returns true if a name matches the NSEC3 record
 func (rr *NSEC3) Match(name string) bool {
 	nameHash := HashName(name, rr.Hash, rr.Iterations, rr.Salt)
+	if nameHash == "" {
+		// See the comment in Cover.
+		return false
+	}
 	owner := strings.ToUpper(rr.Hdr.Name)
 	labelIndices := Split(owner)
 	if len(labelIndices) < 2 {

@@ -35,6 +35,10 @@ func TestNsec3(t *testing.T) {
 	if nsec3.(*NSEC3).Match("nl.") {
 		t.Fatal("sk4e8fj94u78smusb40o1n0oltbblu2r.nl. should not match a record without a owner hash")
 	}
+	nsec3 = testRR("sk4e8fj94u78smusb40o1n0oltbblu2r.nl. IN NSEC3 2 1 5 F10E9F7EA83FC8F3 SK4F38CQ0ATIEI8MH3RGD0P5I4II6QAN NS SOA TXT RRSIG DNSKEY NSEC3PARAM")
+	if nsec3.(*NSEC3).Match("nl.") {
+		t.Fatal("a record with an unsupported hash algorithm should not match nl.")
+	}
 
 	for _, tc := range []struct {
 		rr     *NSEC3
@@ -138,6 +142,42 @@ func TestNsec3(t *testing.T) {
 			},
 			name:   "asd.com.",
 			covers: false,
+		},
+		{ // end of zone, unsupported hash algorithm, no hash to compare with
+			rr: &NSEC3{
+				Hdr:        RR_Header{Name: "3v62ulr0nre83v0rja2vjgtlif9v6rab.com."},
+				Hash:       2,
+				Flags:      1,
+				Iterations: 5,
+				Salt:       "F10E9F7EA83FC8F3",
+				NextDomain: "2N1TB3VAIRUOBL6RKDVII42N9TFMIALP",
+			},
+			name:   "asd.com.",
+			covers: false,
+		},
+		{ // next hash in lower case, name hash is after next hash
+			rr: &NSEC3{
+				Hdr:        RR_Header{Name: "2N1TB3VAIRUOBL6RKDVII42N9TFMIALP.com."},
+				Hash:       1,
+				Flags:      1,
+				Iterations: 5,
+				Salt:       "F10E9F7EA83FC8F3",
+				NextDomain: "pt3ron8n7pm3a0oe989ib84oosadp7o8",
+			},
+			name:   "dsd.com.",
+			covers: false,
+		},
+		{ // next hash in lower case, name hash is inside the interval
+			rr: &NSEC3{
+				Hdr:        RR_Header{Name: "2N1TB3VAIRUOBL6RKDVII42N9TFMIALP.com."},
+				Hash:       1,
+				Flags:      1,
+				Iterations: 5,
+				Salt:       "F10E9F7EA83FC8F3",
+				NextDomain: "pt3ron8n7pm3a0oe989ib84oosadp7o8",
+			},
+			name:   "bsd.com.",
+			covers: true,
 		},
 	} {
 		covers := tc.rr.Cover(tc.name)
