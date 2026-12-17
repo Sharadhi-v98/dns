@@ -144,6 +144,29 @@ func TestEDNS0_SUBNETUnpack(t *testing.T) {
 	}
 }
 
+// RFC 7871, Section 6: the ADDRESS holds exactly the octets needed for
+// SOURCE PREFIX-LENGTH bits and the padding bits of the last octet are zero.
+func TestEDNS0_SUBNETUnpackBadAddress(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		wire []byte
+	}{
+		{"ipv4 address too long", []byte{0, 1, 24, 0, 192, 0, 2, 1}},
+		{"ipv4 address too short", []byte{0, 1, 24, 0, 192, 0}},
+		{"ipv4 address without prefix", []byte{0, 1, 0, 0, 192, 0, 2, 1}},
+		{"ipv4 bits beyond prefix", []byte{0, 1, 23, 0, 192, 0, 3}},
+		{"ipv6 address too long", []byte{0, 2, 8, 0, 0x20, 0x01, 0x0d, 0xb8}},
+		{"ipv6 bits beyond prefix", []byte{0, 2, 4, 0, 0x2f}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var e EDNS0_SUBNET
+			if err := e.unpack(tc.wire); err == nil {
+				t.Errorf("expected an error, got address %s with source netmask %d", e.Address, e.SourceNetmask)
+			}
+		})
+	}
+}
+
 func TestEDNS0_UL(t *testing.T) {
 	cases := []struct {
 		l  uint32

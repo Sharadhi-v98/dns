@@ -386,6 +386,9 @@ func (e *EDNS0_SUBNET) unpack(b []byte) error {
 		if e.SourceNetmask > net.IPv4len*8 || e.SourceScope > net.IPv4len*8 {
 			return errors.New("bad netmask")
 		}
+		if err := checkSubnetAddress(b[4:], e.SourceNetmask); err != nil {
+			return err
+		}
 		addr := make(net.IP, net.IPv4len)
 		copy(addr, b[4:])
 		e.Address = addr.To16()
@@ -393,11 +396,28 @@ func (e *EDNS0_SUBNET) unpack(b []byte) error {
 		if e.SourceNetmask > net.IPv6len*8 || e.SourceScope > net.IPv6len*8 {
 			return errors.New("bad netmask")
 		}
+		if err := checkSubnetAddress(b[4:], e.SourceNetmask); err != nil {
+			return err
+		}
 		addr := make(net.IP, net.IPv6len)
 		copy(addr, b[4:])
 		e.Address = addr
 	default:
 		return errors.New("bad address family")
+	}
+	return nil
+}
+
+// checkSubnetAddress applies the ADDRESS rules from RFC 7871, Section 6: the
+// option carries exactly the octets needed to hold SOURCE PREFIX-LENGTH bits,
+// and the padding bits in the final octet are zero. Section 6 asks a server
+// that receives anything else to answer FORMERR.
+func checkSubnetAddress(addr []byte, sourceNetmask uint8) error {
+	if len(addr) != (int(sourceNetmask)+7)/8 {
+		return errors.New("bad address length")
+	}
+	if rem := sourceNetmask % 8; rem != 0 && addr[len(addr)-1]<<rem != 0 {
+		return errors.New("bad address padding")
 	}
 	return nil
 }
