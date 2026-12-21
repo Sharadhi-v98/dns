@@ -266,32 +266,39 @@ func unpackString(msg []byte, off int) (string, int, error) {
 	if off+l > len(msg) {
 		return "", off, &Error{err: "overflow unpacking txt"}
 	}
+	return escapeCharacterString(msg[off : off+l]), off + l, nil
+}
+
+// escapeCharacterString returns b in the <character-string> presentation format
+// of RFC 1035, Section 5.1: '"' and '\' are escaped with a backslash and bytes
+// outside printable ASCII are written as \DDD.
+func escapeCharacterString(b []byte) string {
 	var s strings.Builder
 	consumed := 0
-	for i, b := range msg[off : off+l] {
+	for i, c := range b {
 		switch {
-		case b == '"' || b == '\\':
+		case c == '"' || c == '\\':
 			if consumed == 0 {
-				s.Grow(l * 2)
+				s.Grow(len(b) * 2)
 			}
-			s.Write(msg[off+consumed : off+i])
+			s.Write(b[consumed:i])
 			s.WriteByte('\\')
-			s.WriteByte(b)
+			s.WriteByte(c)
 			consumed = i + 1
-		case b < ' ' || b > '~': // unprintable
+		case c < ' ' || c > '~': // unprintable
 			if consumed == 0 {
-				s.Grow(l * 2)
+				s.Grow(len(b) * 2)
 			}
-			s.Write(msg[off+consumed : off+i])
-			s.WriteString(escapeByte(b))
+			s.Write(b[consumed:i])
+			s.WriteString(escapeByte(c))
 			consumed = i + 1
 		}
 	}
 	if consumed == 0 { // no escaping needed
-		return string(msg[off : off+l]), off + l, nil
+		return string(b)
 	}
-	s.Write(msg[off+consumed : off+l])
-	return s.String(), off + l, nil
+	s.Write(b[consumed:])
+	return s.String()
 }
 
 func packString(s string, msg []byte, off int) (int, error) {
@@ -447,8 +454,7 @@ func packDataOpt(options []EDNS0, msg []byte, off int) (int, error) {
 }
 
 func unpackStringOctet(msg []byte, off int) (string, int, error) {
-	s := string(msg[off:])
-	return s, len(msg), nil
+	return escapeCharacterString(msg[off:]), len(msg), nil
 }
 
 func packStringOctet(s string, msg []byte, off int) (int, error) {

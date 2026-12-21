@@ -182,6 +182,73 @@ func TestUnpackString(t *testing.T) {
 	}
 }
 
+func TestUnpackStringOctet(t *testing.T) {
+	msg := []byte("abcdef\x0f\\\"ghi\x04mmm\x7f")
+
+	got, _, err := unpackStringOctet(msg, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if want := `abcdef\015\\\"ghi\004mmm\127`; want != got {
+		t.Errorf("expected %q, got %q", want, got)
+	}
+}
+
+// URI.Target and CAA.Value hold a <character-string>, so a backslash or any
+// other octet that has to be escaped in presentation format must survive the
+// wire -> RR -> wire round trip.
+func TestOctetStringWireRoundTrip(t *testing.T) {
+	tests := []struct {
+		name   string
+		rrtype uint16
+		rdata  []byte
+		str    string
+	}{
+		{
+			name:   "URI",
+			rrtype: TypeURI,
+			rdata:  append([]byte{0x00, 0x0a, 0x00, 0x01}, `https://example.com/a\.b`...),
+			str:    "example.com.\t3600\tIN\tURI\t10 1 \"https://example.com/a\\\\.b\"",
+		},
+		{
+			name:   "CAA",
+			rrtype: TypeCAA,
+			rdata:  append([]byte{0x00, 0x05, 'i', 's', 's', 'u', 'e'}, `ca.example.net\065`...),
+			str:    "example.com.\t3600\tIN\tCAA\t0 issue \"ca.example.net\\\\065\"",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			hdr := RR_Header{
+				Name:     "example.com.",
+				Rrtype:   tc.rrtype,
+				Class:    ClassINET,
+				Ttl:      3600,
+				Rdlength: uint16(len(tc.rdata)),
+			}
+			rr, _, err := UnpackRRWithHeader(hdr, tc.rdata, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if got := rr.String(); got != tc.str {
+				t.Errorf("expected %q, got %q", tc.str, got)
+			}
+
+			buf := make([]byte, Len(rr))
+			off, err := PackRR(rr, buf, 0, nil, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := buf[off-len(tc.rdata) : off]; !bytes.Equal(got, tc.rdata) {
+				t.Errorf("expected rdata %x, got %x", tc.rdata, got)
+			}
+		})
+	}
+}
+
 func BenchmarkUnpackString(b *testing.B) {
 	b.Run("Escaped", func(b *testing.B) {
 		msg := []byte("\x00abcdef\x0f\\\"ghi\x04mmm")
