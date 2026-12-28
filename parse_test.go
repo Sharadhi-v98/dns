@@ -531,6 +531,44 @@ func TestParseFailure(t *testing.T) {
 	}
 }
 
+func TestRdataLengthPrefix(t *testing.T) {
+	// A salt or HIT of more than 255 octets cannot be described by the single
+	// octet that precedes it in the rdata.
+	long := strings.Repeat("ab", 256)
+	for _, tc := range []struct{ name, rr string }{
+		{"NSEC3 salt", ". NSEC3 1 0 0 " + long + " CK0POJMG874LJREF7EFN8430QVIT8BSM A"},
+		{"NSEC3PARAM salt", ". NSEC3PARAM 1 0 0 " + long},
+		{"HIP hit", ". HIP 2 " + long + " AwEAAbdxyhNuSutc5EMzxTs9LBPCIkOFH8cIvM4p"},
+	} {
+		if _, err := NewRR(tc.rr); err == nil {
+			t.Errorf("%s: should have triggered an error", tc.name)
+		}
+	}
+
+	// A next hashed owner name that is not 20 octets long still has to get a
+	// Hash Length that describes it.
+	rr, err := NewRR(". NSEC3 1 0 0 - " + strings.Repeat("A", 16) + " A")
+	if err != nil {
+		t.Fatalf("failed to parse RR: %v", err)
+	}
+	if l := rr.(*NSEC3).HashLength; l != 10 {
+		t.Errorf("expected a Hash Length of 10, got %d", l)
+	}
+
+	buf := make([]byte, Len(rr))
+	off, err := PackRR(rr, buf, 0, nil, false)
+	if err != nil {
+		t.Fatalf("failed to pack RR: %v", err)
+	}
+	rr2, _, err := UnpackRR(buf[:off], 0)
+	if err != nil {
+		t.Fatalf("failed to unpack RR: %v", err)
+	}
+	if rr2.String() != rr.String() {
+		t.Errorf("`%s' should be equal to\n`%s'", rr2.String(), rr.String())
+	}
+}
+
 func TestOmittedTTL(t *testing.T) {
 	zone := `
 $ORIGIN example.com.

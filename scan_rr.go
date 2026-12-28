@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"strconv"
 	"strings"
@@ -749,7 +750,11 @@ func (rr *HIP) parse(c *zlexer, o string) *ParseError {
 		return &ParseError{err: "bad HIP Hit", lex: l}
 	}
 	rr.Hit = l.token // This can not contain spaces, see RFC 5205 Section 6.
-	rr.HitLength = uint8(len(rr.Hit)) / 2
+	hitLength := len(rr.Hit) / 2
+	if hitLength > math.MaxUint8 {
+		return &ParseError{err: "bad HIP Hit", lex: l}
+	}
+	rr.HitLength = uint8(hitLength)
 
 	c.Next()        // zBlank
 	l, _ = c.Next() // zString
@@ -1069,7 +1074,11 @@ func (rr *NSEC3) parse(c *zlexer, o string) *ParseError {
 		return &ParseError{err: "bad NSEC3 Salt", lex: l}
 	}
 	if l.token != "-" {
-		rr.SaltLength = uint8(len(l.token)) / 2
+		saltLength := len(l.token) / 2
+		if saltLength > math.MaxUint8 {
+			return &ParseError{err: "bad NSEC3 Salt", lex: l}
+		}
+		rr.SaltLength = uint8(saltLength)
 		rr.Salt = l.token
 	}
 
@@ -1078,7 +1087,11 @@ func (rr *NSEC3) parse(c *zlexer, o string) *ParseError {
 	if l.token == "" || l.err {
 		return &ParseError{err: "bad NSEC3 NextDomain", lex: l}
 	}
-	rr.HashLength = 20 // Fix for NSEC3 (sha1 160 bits)
+	hashLength := base32HexNoPadEncoding.DecodedLen(len(l.token))
+	if hashLength > math.MaxUint8 {
+		return &ParseError{err: "bad NSEC3 NextDomain", lex: l}
+	}
+	rr.HashLength = uint8(hashLength)
 	rr.NextDomain = l.token
 
 	rr.TypeBitMap = make([]uint16, 0)
@@ -1131,7 +1144,11 @@ func (rr *NSEC3PARAM) parse(c *zlexer, o string) *ParseError {
 	c.Next()
 	l, _ = c.Next()
 	if l.token != "-" {
-		rr.SaltLength = uint8(len(l.token) / 2)
+		saltLength := len(l.token) / 2
+		if saltLength > math.MaxUint8 {
+			return &ParseError{err: "bad NSEC3PARAM Salt", lex: l}
+		}
+		rr.SaltLength = uint8(saltLength)
 		rr.Salt = l.token
 	}
 	return slurpRemainder(c)
