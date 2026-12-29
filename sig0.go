@@ -172,9 +172,13 @@ func (rr *SIG) Verify(k *KEY, buf []byte) error {
 		}
 	case ECDSAP256SHA256, ECDSAP384SHA384:
 		pk := k.publicKeyECDSA()
-		r := new(big.Int).SetBytes(sig[:len(sig)/2])
-		s := new(big.Int).SetBytes(sig[len(sig)/2:])
 		if pk != nil {
+			siglen := ecdsaSignatureLen(k.Algorithm)
+			if len(sig) != siglen {
+				return ErrSig
+			}
+			r := new(big.Int).SetBytes(sig[:siglen/2])
+			s := new(big.Int).SetBytes(sig[siglen/2:])
 			if ecdsa.Verify(pk, hashed, r, s) {
 				return nil
 			}

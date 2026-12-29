@@ -310,6 +310,20 @@ func (rr *RRSIG) signAsIs(k crypto.Signer, rrset []RR) error {
 	}
 }
 
+// ecdsaSignatureLen returns the length in octets of an ECDSA signature for
+// alg, which RFC 6605, Section 4 fixes at twice the byte size of the curve's
+// order. It returns 0 for any other algorithm.
+func ecdsaSignatureLen(alg uint8) int {
+	switch alg {
+	case ECDSAP256SHA256:
+		return 64
+	case ECDSAP384SHA384:
+		return 96
+	default:
+		return 0
+	}
+}
+
 func sign(k crypto.Signer, hashed []byte, hash crypto.Hash, alg uint8) ([]byte, error) {
 	signature, err := k.Sign(rand.Reader, hashed, hash)
 	if err != nil {
@@ -446,9 +460,14 @@ func (rr *RRSIG) Verify(k *DNSKEY, rrset []RR) error {
 			return ErrKey
 		}
 
+		siglen := ecdsaSignatureLen(rr.Algorithm)
+		if len(sigbuf) != siglen {
+			return ErrSig
+		}
+
 		// Split sigbuf into the r and s coordinates
-		r := new(big.Int).SetBytes(sigbuf[:len(sigbuf)/2])
-		s := new(big.Int).SetBytes(sigbuf[len(sigbuf)/2:])
+		r := new(big.Int).SetBytes(sigbuf[:siglen/2])
+		s := new(big.Int).SetBytes(sigbuf[siglen/2:])
 
 		h.Write(signeddata)
 		h.Write(wire)

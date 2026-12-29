@@ -978,3 +978,57 @@ func TestParseKeyReadError(t *testing.T) {
 		t.Errorf("expected a nil map, but got %v", m)
 	}
 }
+
+func TestVerifyECDSASignatureLength(t *testing.T) {
+	srv := testRR("srv.miek.nl. IN SRV 1000 800 0 web1.miek.nl.").(*SRV)
+
+	key := new(DNSKEY)
+	key.Hdr = RR_Header{"miek.nl.", TypeDNSKEY, ClassINET, 14400, 0}
+	key.Flags = 256
+	key.Protocol = 3
+	key.Algorithm = ECDSAP256SHA256
+	privkey, err := key.Generate(256)
+	if err != nil {
+		t.Fatalf("failure to generate key: %v", err)
+	}
+
+	sig := new(RRSIG)
+	sig.Hdr = RR_Header{"miek.nl.", TypeRRSIG, ClassINET, 14400, 0}
+	sig.Expiration = 1296534305
+	sig.Inception = 1293942305
+	sig.KeyTag = key.KeyTag()
+	sig.SignerName = key.Hdr.Name
+	sig.Algorithm = ECDSAP256SHA256
+	if err := sig.Sign(privkey.(*ecdsa.PrivateKey), []RR{srv}); err != nil {
+		t.Fatalf("failure to sign the record: %v", err)
+	}
+	if err := sig.Verify(key, []RR{srv}); err != nil {
+		t.Fatalf("failure to validate: %v", err)
+	}
+
+	signature, err := fromBase64([]byte(sig.Signature))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(signature) != 64 {
+		t.Fatalf("got a %d octet signature, expected 64", len(signature))
+	}
+
+	// Same r and s, written with a leading zero octet each. RFC 6605,
+	// Section 4 only allows the 64 octet form.
+	padded := make([]byte, 0, 66)
+	padded = append(padded, 0)
+	padded = append(padded, signature[:32]...)
+	padded = append(padded, 0)
+	padded = append(padded, signature[32:]...)
+
+	sig.Signature = toBase64(padded)
+	if err := sig.Verify(key, []RR{srv}); err != ErrSig {
+		t.Errorf("validating a 66 octet signature returned %v, expected %v", err, ErrSig)
+	}
+
+	sig.Signature = toBase64(signature[:32])
+	if err := sig.Verify(key, []RR{srv}); err != ErrSig {
+		t.Errorf("validating a 32 octet signature returned %v, expected %v", err, ErrSig)
+	}
+}
